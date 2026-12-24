@@ -421,6 +421,8 @@ main.wrap{padding-top:14px}
 .siph tbody th i{flex:none;width:10px;height:10px;border-radius:50%}
 .siph tbody small{display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
 .siph td{font-family:var(--disp);font-variant-numeric:tabular-nums;font-size:16px;font-weight:600}
+.nb{white-space:nowrap;margin-right:4px}
+.clin td,.clin thead th:not(:first-child){width:50px}
 .siph td.z{color:var(--dim);font-weight:400}
 .siph td.sum{font-size:18px;font-weight:700}
 .nq{display:inline-block;margin-left:6px;padding:0 7px;border:1px dashed var(--dim);border-radius:999px;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
@@ -936,6 +938,20 @@ function siphTableHTML(s){
       return `<td class="${v ? "" : "z"}">${v || "–"}</td>`;
     }).join("")}<td class="sum">${k.ids.reduce((a,di) => a + k.n(s,di), 0)}</td></tr>`).join("")}</tbody></table></div>`;
 }
+/* คลินิกพิเศษอื่น: แยกวันธรรมดา/วันหยุด พร้อมตำแหน่งย่อยของแต่ละแบบ */
+function clinicTableHTML(s, rows){
+  const line = (gi, name, get) => {
+    const p = DUTYS.map((c,di) => [c, DUTY_GROUP[di] === gi ? get(di) : 0]).filter(x => x[1] > 0);
+    if (DUTY_GROUP.filter(x => x === gi).length < 2) return "";      // มีตำแหน่งเดียว ไม่ต้องแจกแจงซ้ำ
+    return p.length ? `<small>${name}: ${p.map(([c,n]) => `<span class="nb">${esc(c)} ×${n}</span>`).join(" ")}</small>` : "";
+  };
+  const cell = v => `<td class="${v ? "" : "z"}">${v || "–"}</td>`;
+  return `<div class="siph clin"><table><thead><tr><th scope="col">คลินิกอื่น</th><th scope="col">ธรรมดา</th><th scope="col">หยุด</th><th scope="col">รวม</th></tr></thead><tbody>${
+    rows.map(([g,gi]) => { const n = s.byGroup[gi], hv = s.byGroupHol[gi];
+      return `<tr><th scope="row"><i style="background:${g.hue}"></i><span>${g.label}${
+        line(gi, "ธรรมดา", di => s.byDuty[di] - s.byDutyHol[di])}${line(gi, "หยุด", di => s.byDutyHol[di])}</span></th>${cell(n - hv)}${cell(hv)}<td class="sum">${n}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+}
 function breakdownHTML(s, ni){
   if (!s.total) return `<div class="sec-h"><h2>แยกตามประเภทเวร</h2></div>
     <div class="panel pad note">ไม่มีเวรใน${isMonthP(state.period) ? MTHL[state.period] : "ช่วงที่เลือก"}</div>`;
@@ -947,9 +963,13 @@ function breakdownHTML(s, ni){
     h += `<div class="bk-cat ${cat}"><span>${CATS[cat].label}</span><b>${s[cat]}</b></div>`;
     const rows = GROUPS.map((g,gi) => [g,gi]).filter(([g,gi]) => g.cat === cat && s.byGroup[gi] > 0);
     if (cat === "paid" && s.siphd + s.siphn > 0) h += siphTableHTML(s);
+    if (cat === "paid"){
+      const clinics = rows.filter(([g]) => g.bucket === "other");
+      if (clinics.length) h += clinicTableHTML(s, clinics);
+    }
     if (!rows.length){ h += `<div class="bk-none">ไม่มี</div>`; continue; }
     for (const [g,gi] of rows){
-      if (g.id === "siphd" || g.id === "siphn") continue;   // แสดงในตาราง SiPH แล้ว
+      if (cat === "paid") continue;   // แสดงในตาราง SiPH / คลินิกอื่น แล้ว
       const codes = DUTYS.map((c,di) => [c,di]).filter(([c,di]) => DUTY_GROUP[di] === gi && s.byDuty[di] > 0);
       const codeTxt = codes.length > 1 || codes[0][0] !== g.label ? codes.map(([c,di]) => `${esc(c)} ×${s.byDuty[di]}`).join("  ") : "";
       h += `<div class="bk-row"><i class="dot" style="background:${g.hue}"></i>
